@@ -1,0 +1,19 @@
+# Today & Tomorrow Channel (wiifortunes.com)
+
+> A free, in-browser rebuild of the fortune maths of the Wii Today & Tomorrow Channel. Enter up to six birth dates and it shows the day's five-topic fortune with total points, the lucky colour, food / fun / care hints and group compatibility, for today, tomorrow or any date from 1881 to 2036. An unofficial fan project, not affiliated with Nintendo.
+
+## Pages
+
+- [The app](https://wiifortunes.com/): the whole tool, computed locally in the browser. Editions: English, Deutsch, Francais, Espanol, Italiano, Nederlands (Europe builds), plus the Korean and Japanese builds.
+
+## How it works
+
+- The channel stores where seven bodies stood on every day from 1881 to 2036, in whole degrees.
+- For each topic a planet chosen from the birth date is added to the Moon of the day, giving a position from 1 to 360 that selects a fixed score and one of 360 hand-written messages.
+- Lucky colours, hints and compatibility use the same positions.
+- It uses an authored lookup table, not real astrological aspects, so it is for entertainment only.
+
+## Source
+
+- [Code and data on GitHub](https://github.com/quatric/today-fortune)
+- [Documentation gist with every table](https://gist.github.com/quatric/222008fe67167e8dcbda6b022b0f7551)
