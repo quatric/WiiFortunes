@@ -101,3 +101,11 @@ real channel or Dolphin are welcome.
 ## Tests
 
 `python3 -m unittest discover -s tests` (uses only the bundled data). `python3 tools/make_web_fixtures.py` regenerates the fixtures for the website's JavaScript test.
+
+
+---
+
+## Contact
+
+- Email: quatricsoftware@gmail.com
+- Discord: https://discord.gg/GDsUqK498S
