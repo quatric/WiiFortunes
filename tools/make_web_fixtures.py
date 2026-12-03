@@ -26,6 +26,6 @@ for release, lang, band in (("eu", "en", "A"), ("eu", "de", "K"), ("eu", "fr", "
                         colour=list(ch.colour(tuple(p), tuple(d))),
                         hints=ch.hints([tuple(g) for g in grp], tuple(d)), compat=rating,
                         next=list(nxt) if nxt else None))
-json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "test", "fixtures.json"), "w"),
-          ensure_ascii=False)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "test", "fixtures.json"), "w", encoding="utf-8") as f:
+    json.dump(out, f, ensure_ascii=False)
 print(len(out), "cases")

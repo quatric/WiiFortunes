@@ -41,7 +41,7 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 def lz11(src):
     """Nintendo LZ11 decompression (how the WAD stores the main program)."""
-    if src[0] != 0x11:
+    if len(src) < 4 or src[0] != 0x11:
         raise ValueError("not LZ11 data")
     size, p, out = int.from_bytes(src[1:4], "little"), 4, bytearray()
     while len(out) < size:
@@ -72,7 +72,8 @@ class Dol:
     """A DOL image addressed by virtual address."""
 
     def __init__(self, path):
-        self.data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            self.data = f.read()
         h = struct.unpack(">64I", self.data[:256])
         self.sections = [(h[i], h[18 + i], h[36 + i]) for i in range(18) if h[36 + i]]
 
@@ -169,7 +170,8 @@ class BundleSource:
         return Ephemeris(self._gz(f"ephemeris/{band}.bin.gz"))
 
     def scores(self):
-        blob = open(os.path.join(self.path, "scores.bin"), "rb").read()
+        with open(os.path.join(self.path, "scores.bin"), "rb") as f:
+            blob = f.read()
         return [list(blob[t * 360:(t + 1) * 360]) for t in range(6)]
 
     def colour_rows(self, band):
@@ -230,7 +232,8 @@ class DumpSource:
     def _read(self, rel):
         if not self.data_dir:
             raise SystemExit("--data <folder with logic/ text/ color/> is required for this release")
-        return open(f"{self.data_dir}/{rel}", "rb").read()
+        with open(f"{self.data_dir}/{rel}", "rb") as f:
+            return f.read()
 
     def ephemeris(self, band):
         if "eph" in self.cfg:
@@ -288,14 +291,17 @@ class DumpSource:
         return dict(words, meal_a=tri(va["meal_a"]), meal_b=tri(va["meal_b"]), play_tab=tri(va["play_tab"]),
                     care_rows=[[d.u8(va["care_rows"] + i * 6 + j) for j in range(6)] for i in range(360)])
 
+    @functools.cached_property
+    def _fortune_lines(self):
+        f = "kr" if self.rel == "kr" else self.lang
+        return self._read(f"text/fortune_{f}.txt").decode("utf-16").lstrip("\ufeff").split("\r")
+
     def message(self, topic, idx):
         if self.rel == "jp":  # original text is embedded as up to four Shift-JIS lines per entry
             base, stride, tstride = self.cfg["scores"]
             entry = base + topic * tstride + idx * stride
             return "".join(self.dol.text(self.dol.u32(entry + 4 + 4 * k), "sjis") for k in range(4)).strip()
-        f = "kr" if self.rel == "kr" else self.lang
-        text = self._read(f"text/fortune_{f}.txt").decode("utf-16").lstrip("\ufeff").split("\r")
-        return text[topic * 360 + idx].replace("\t", " ").strip()
+        return self._fortune_lines[topic * 360 + idx].replace("\t", " ").strip()
 
     def all_messages(self):
         """The 1,800 messages in order: topic 0-4 x 360 positions."""
@@ -365,12 +371,15 @@ class Channel:
     def _colour_rows(self):
         return self.src.colour_rows(self.band)
 
+    @functools.cached_property
+    def _colour_by_date(self):
+        return dict(self._colour_rows)
+
     def colour(self, birth, day):
         """Lucky colour index (0-22) and, where known, its name."""
         sign = ((self.eph.fields(*birth)[0] - 1) // 30) % 12
         rows = self._colour_rows
-        by_date = dict(rows)
-        row = by_date[day] if 2007 <= day[0] <= 2036 else rows[(day[2] + (day[0] << day[1])) % 16071][1]
+        row = self._colour_by_date[day] if 2007 <= day[0] <= 2036 else rows[(day[2] + (day[0] << day[1])) % len(rows)][1]
         return row[sign], self.src.colour_name(row[sign])
 
     # ----- compatibility ---------------------------------------------------------------------
@@ -467,7 +476,7 @@ def main(argv=None):
     ap.add_argument("--dol", help="read everything from this decompressed main program instead of the bundle")
     ap.add_argument("--data", help="unpacked data archive (content 0x06): read the EU/Korean message text from it")
     ap.add_argument("--release", choices=("eu", "kr", "jp"), default="eu")
-    ap.add_argument("--band", choices=list(BANDS), help="ephemeris band (default A for eu, I for kr/jp)")
+    ap.add_argument("--band", choices=list(BANDS), help="ephemeris band (default B for eu, I for kr/jp)")
     ap.add_argument("--lang", choices=LANGS, default="en", help="EU language for colour names and hints")
     when = argparse.ArgumentParser(add_help=False)
     when.add_argument("--when", choices=("auto", "today", "tomorrow", "both"), default="auto",
@@ -488,7 +497,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     if a.cmd == "decompress":
-        open(a.dst, "wb").write(lz11(open(a.src, "rb").read()))
+        with open(a.src, "rb") as src_f:
+            decompressed = lz11(src_f.read())
+        with open(a.dst, "wb") as dst_f:
+            dst_f.write(decompressed)
         return 0
     try:
         ch = Channel(a.dol, a.data, a.release, a.band, a.lang)

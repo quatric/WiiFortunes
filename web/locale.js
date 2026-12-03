@@ -24,7 +24,7 @@ export function detectEdition(langs = navigator.languages || [navigator.language
     const base = String(l).toLowerCase().split("-")[0];
     if (base === "ko") return "kr";
     if (base === "ja") return "jp";
-    if (base in EDITION_NAME) return base;
+    if (Object.hasOwn(EDITION_NAME, base)) return base;
   }
   if (tz === "Asia/Seoul") return "kr";
   if (tz === "Asia/Tokyo") return "jp";

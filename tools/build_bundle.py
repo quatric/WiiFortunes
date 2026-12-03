@@ -23,7 +23,8 @@ def gz(path, blob):
     buf = io.BytesIO()
     with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0) as f:  # mtime 0: reproducible output
         f.write(blob)
-    open(path, "wb").write(buf.getvalue())
+    with open(path, "wb") as f:
+        f.write(buf.getvalue())
 
 
 def main():
@@ -51,7 +52,8 @@ def main():
     # the score column is identical in all three builds
     scores = eu["en"].scores()
     assert scores == kr.scores() == jp.scores(), "score tables differ between builds"
-    open(f"{a.out}/scores.bin", "wb").write(bytes(b for t in scores for b in t))
+    with open(f"{a.out}/scores.bin", "wb") as f:
+        f.write(bytes(b for t in scores for b in t))
 
     # the fortune messages, one per line (1,800 per file, topic 0-4 x 360 positions), UTF-8
     if not a.no_text:

@@ -35,7 +35,8 @@ const clean = (s) => {
   const people = (Array.isArray(s.people) ? s.people : []).slice(0, 6)
     .map((p) => ({ name: String(p?.name ?? "").slice(0, 24), birth: String(p?.birth ?? "").slice(0, 10) }));
   return { ...defaults, mode: ["auto", "today", "tomorrow", "date"].includes(s.mode) ? s.mode : "auto", date: String(s.date ?? ""),
-    edition: typeof s.edition === "string" ? s.edition : "auto", band: typeof s.band === "string" ? s.band : "auto",
+    edition: typeof s.edition === "string" && Object.hasOwn(EDITION_NAME, s.edition) ? s.edition : "auto",
+    band: typeof s.band === "string" && Object.hasOwn(BAND_NAME, s.band) ? s.band : "auto",
     people: people.length ? people : defaults.people };
 };
 const restored = store.get("tt-state", null); // a list saved on an earlier visit
@@ -106,7 +107,8 @@ $("#example").addEventListener("click", () => {
   state.people = [{ name: "Ann", birth: "1990-05-17" }, { name: "Bob", birth: "1988-02-03" }]; save(); drawPeople(); refresh();
 });
 document.querySelector(".seg").addEventListener("click", (e) => {
-  if (e.target.dataset.mode) { state.mode = e.target.dataset.mode; save(); drawControls(); refresh(); }
+  const btn = e.target.closest("[data-mode]");
+  if (btn) { state.mode = btn.dataset.mode; save(); drawControls(); refresh(); }
 });
 for (const [id, key] of [["#date", "date"], ["#edition", "edition"], ["#band", "band"]]) {
   $(id).addEventListener("change", (e) => { state[key] = e.target.value; save(); drawControls(); refresh(); });
@@ -121,7 +123,7 @@ function getChannel() {
   const release = eff.edition === "kr" || eff.edition === "jp" ? eff.edition : "eu";
   const opts = { release, lang: release === "eu" ? eff.edition : "en", band: release === "eu" ? eff.band : "I" };
   const key = JSON.stringify(opts);
-  if (!channels.has(key)) channels.set(key, loadChannel(io, opts));
+  if (!channels.has(key)) channels.set(key, loadChannel(io, opts).catch((e) => { channels.delete(key); throw e; }));
   return channels.get(key);
 }
 
@@ -262,7 +264,7 @@ window.addEventListener("focus", () => { const r = resolveDay(); if (r && JSON.s
 // --- background music (off by default; the browser only allows sound after a click) ------------------
 const music = (() => {
   const btn = $("#music"), label = $(".toggle-label", btn), URL_ = new URL("assets/bgm.mp3", import.meta.url);
-  let ctx, gain, source, buffer, on = false, wanted = store.get("tt-music", false);
+  let ctx, gain, source, buffer, on = false, playToken = 0, wanted = store.get("tt-music", false);
   const show = () => { btn.setAttribute("aria-pressed", String(on)); label.textContent = on ? "Music on" : "Music off"; };
   // bgm.mp3 is one 40-bar loop followed by its release tail and silence; folding the tail
   // back onto the start is how the second pass sounds in the channel. Measured at 44.1 kHz.
@@ -278,19 +280,21 @@ const music = (() => {
     return out;
   }
   async function start() {
+    const mine = ++playToken;
     on = true; show(); store.set("tt-music", true);
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-      gain = gain || Object.assign(ctx.createGain(), {}); gain.connect(ctx.destination);
+      if (!gain) { gain = ctx.createGain(); gain.connect(ctx.destination); }
       if (ctx.state === "suspended") await ctx.resume();
-      buffer = buffer || await fetch(URL_).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then(seamless);
-      if (!on) return;
+      buffer = buffer || await fetch(URL_).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then(seamless);
+      if (!on || mine !== playToken) return;
       source = ctx.createBufferSource(); source.buffer = buffer; source.loop = true; source.connect(gain); // looping buffer: no gap
       gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(0.35, ctx.currentTime + 1.2);
       source.start();
-    } catch (e) { on = false; show(); btn.title = "Music could not be played on this device"; }
+    } catch (e) { if (mine === playToken) { on = false; show(); btn.title = "Music could not be played on this device"; } }
   }
   function stop() {
+    ++playToken;
     on = false; show(); store.set("tt-music", false);
     if (!source) return;
     const s = source; source = null;
@@ -383,7 +387,8 @@ const sky = (() => {
     if (w.live) return;
     const m = new DOMMatrix(getComputedStyle(w.el).transform);
     w.angle = deg(m.b, m.a);
-    w.idle = w.spin = still ? 0 : -360 / parseFloat(getComputedStyle(w.el).animationDuration);
+    const dur = parseFloat(getComputedStyle(w.el).animationDuration);
+    w.idle = w.spin = still || !dur ? 0 : -360 / dur;
     w.el.style.animation = "none"; w.live = true; draw(w);
     if (!looping) { looping = true; last = performance.now(); requestAnimationFrame(frame); }
   }

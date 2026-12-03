@@ -6,7 +6,7 @@ export const BANDS = { A: "UTC+1", B: "UTC+2", I: "UTC+9", K: "UTC+10", M: "UTC+
 
 /** release: "eu" | "kr" | "jp"; lang: en de fr es it nl (eu only); band: A B I K M Z. */
 export async function loadChannel(io, { release, lang = "en", band }) {
-  band = band || (release === "eu" ? "A" : "I");
+  band = band || (release === "eu" ? "B" : "I");
   const [eph, scores, colourBuf, hints] = await Promise.all([
     io.gz(`ephemeris/${band}.bin.gz`), io.raw("scores.bin"), io.gz(`colours/${band}.bin.gz`), io.json("hints.json"),
   ]);
@@ -28,7 +28,7 @@ export function browserIo(base) {
     if (!cache.has(path)) cache.set(path, fetch(new URL(path, base)).then((r) => {
       if (!r.ok) throw new Error(`${path}: ${r.status}`);
       return r;
-    }));
+    }).catch((err) => { cache.delete(path); throw err; }));
     return cache.get(path).then((r) => r.clone());
   };
   return {
