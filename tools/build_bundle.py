@@ -7,6 +7,7 @@
 The main programs must be LZ11-decompressed (`today_fortune.py decompress IN OUT`). Only what data/README.md lists is
 written. Use --no-text to leave out data/text (the fortune messages).
 """
+
 import argparse
 import gzip
 import io
