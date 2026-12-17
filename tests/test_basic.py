@@ -1,4 +1,5 @@
 """Unit tests that need no game data."""
+
 import datetime
 import os
 import struct
@@ -13,7 +14,7 @@ def record(y, m, d, deg):
     """Pack a 16-byte ephemeris record from nine whole-degree values."""
     words = []
     for k in range(3):
-        a, b, c = deg[3 * k:3 * k + 3]
+        a, b, c = deg[3 * k : 3 * k + 3]
         words.append((a << 23) | (b << 14) | (c << 5))
     return struct.pack(">HBB3I", y, m, d, *words)
 

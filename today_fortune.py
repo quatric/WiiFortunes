@@ -15,6 +15,7 @@ Examples:
   today_fortune.py --release jp --lang en fortune 1990-05-17    # Korea / Japan: --release kr|jp
   today_fortune.py --data 00000006.d fortune 1990-05-17          # message text read from your own dump
 """
+
 import argparse
 import datetime
 import functools
@@ -26,8 +27,20 @@ import struct
 import sys
 
 TOPICS = ("love", "work", "study", "communications", "money")
-ZODIAC = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius",
-          "Capricorn", "Aquarius", "Pisces")
+ZODIAC = (
+    "Aries",
+    "Taurus",
+    "Gemini",
+    "Cancer",
+    "Leo",
+    "Virgo",
+    "Libra",
+    "Scorpio",
+    "Sagittarius",
+    "Capricorn",
+    "Aquarius",
+    "Pisces",
+)
 # Natal ephemeris field used per topic: Venus, Saturn, Mercury, Moon@0h, Jupiter, (Sun = topic 5, unused).
 NATAL_FIELD = (1, 3, 4, 2, 5, 0)
 DAY_FIELD = 7  # the day's Moon at about noon
@@ -38,6 +51,7 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 # --------------------------------------------------------------------------------------------
 # helpers
+
 
 def lz11(src):
     """Nintendo LZ11 decompression (how the WAD stores the main program)."""
@@ -54,7 +68,11 @@ def lz11(src):
                 b0 = src[p]
                 kind = b0 >> 4
                 if kind == 0:
-                    cnt, disp, p = (((b0 & 15) << 4) | (src[p + 1] >> 4)) + 0x11, ((src[p + 1] & 15) << 8) | src[p + 2], p + 3
+                    cnt, disp, p = (
+                        (((b0 & 15) << 4) | (src[p + 1] >> 4)) + 0x11,
+                        ((src[p + 1] & 15) << 8) | src[p + 2],
+                        p + 3,
+                    )
                 elif kind == 1:
                     cnt = (((b0 & 15) << 12) | (src[p + 1] << 4) | (src[p + 2] >> 4)) + 0x111
                     disp, p = ((src[p + 2] & 15) << 8) | src[p + 3], p + 4
@@ -88,11 +106,11 @@ class Dol:
 
     def u32(self, va):
         o = self.off(va)
-        return struct.unpack(">I", self.data[o:o + 4])[0]
+        return struct.unpack(">I", self.data[o : o + 4])[0]
 
     def raw(self, va, n):
         o = self.off(va)
-        return self.data[o:o + n]
+        return self.data[o : o + n]
 
     def text(self, va, enc):
         """NUL-terminated string; enc 'utf16' (2-byte NUL) or 'sjis'. Layout newlines are dropped."""
@@ -101,11 +119,11 @@ class Dol:
             return ""
         e = o
         if enc == "utf16":
-            while self.data[e:e + 2] != b"\0\0":
+            while self.data[e : e + 2] != b"\0\0":
                 e += 2
             s = self.data[o:e].decode("utf-16-be", "replace")
         else:
-            s = self.data[o:self.data.index(b"\0", o)].decode("cp932", "replace")
+            s = self.data[o : self.data.index(b"\0", o)].decode("cp932", "replace")
         return s.replace("\n ", "").replace("\n", "")
 
 
@@ -114,15 +132,16 @@ class Ephemeris:
 
     def __init__(self, blob):
         self.blob = blob
-        self.index = {(struct.unpack(">H", blob[i:i + 2])[0], blob[i + 2], blob[i + 3]): i
-                      for i in range(0, len(blob) - 15, 16)}
+        self.index = {
+            (struct.unpack(">H", blob[i : i + 2])[0], blob[i + 2], blob[i + 3]): i for i in range(0, len(blob) - 15, 16)
+        }
 
     def fields(self, y, m, d):
         try:
             i = self.index[(y, m, d)]
         except KeyError:
             raise ValueError("date outside 1881-01-01..2036-12-31") from None
-        bits = int.from_bytes(self.blob[i + 4:i + 16], "big")
+        bits = int.from_bytes(self.blob[i + 4 : i + 16], "big")
         out = []
         for k in range(9):
             word = (bits >> (64 - 32 * (k // 3))) & 0xFFFFFFFF
@@ -134,8 +153,8 @@ def unpack_colour_rows(blob):
     """12-byte rows: u16 year, u8 month, u8 day, then 2 x (six 5-bit colour indices + 2 pad bits)."""
     rows = []
     for i in range(0, len(blob) - 11, 12):
-        y, m, d = struct.unpack(">HBB", blob[i:i + 4])
-        w1, w2 = struct.unpack(">II", blob[i + 4:i + 12])
+        y, m, d = struct.unpack(">HBB", blob[i : i + 4])
+        w1, w2 = struct.unpack(">II", blob[i + 4 : i + 12])
         rows.append(((y, m, d), [(w >> (27 - 5 * k)) & 31 for w in (w1, w2) for k in range(6)]))
     return rows
 
@@ -143,13 +162,14 @@ def unpack_colour_rows(blob):
 def pack_colour_rows(rows):
     out = bytearray()
     for (y, m, d), cols in rows:
-        w = [sum(c << (27 - 5 * k) for k, c in enumerate(cols[h * 6:h * 6 + 6])) for h in range(2)]
+        w = [sum(c << (27 - 5 * k) for k, c in enumerate(cols[h * 6 : h * 6 + 6])) for h in range(2)]
         out += struct.pack(">HBBII", y, m, d, *w)
     return bytes(out)
 
 
 # --------------------------------------------------------------------------------------------
 # data sources: the bundled ./data folder, or a dump of the channel
+
 
 class BundleSource:
     """Data shipped in ./data (see data/README.md)."""
@@ -172,7 +192,7 @@ class BundleSource:
     def scores(self):
         with open(os.path.join(self.path, "scores.bin"), "rb") as f:
             blob = f.read()
-        return [list(blob[t * 360:(t + 1) * 360]) for t in range(6)]
+        return [list(blob[t * 360 : (t + 1) * 360]) for t in range(6)]
 
     def colour_rows(self, band):
         return unpack_colour_rows(self._gz(f"colours/{band}.bin.gz"))
@@ -214,14 +234,39 @@ class DumpSource:
     EU_CARE = {1: 0x8027E260, 2: 0x8027FBB0, 3: 0x8027EAD0, 4: 0x80280420, 5: 0x8027F340, 6: 0x80280C90}
     CFG = {
         "eu": dict(scores=(0x802C6710, 28, 0x2760), colour_names=460),
-        "kr": dict(scores=(0x802D7738, 28, 0x2760), colour_names=450, colour_table=0x80270C10,
-                   strtab=0x802EECE0, meal_ids=0x802B9220, meal_n=58, meal_a=0x802B95E0, meal_b=0x802B9A18,
-                   play_tab=0x802B9E50, play_ids=0x802B94E4, play_n=63, care_rows=0x802BA288,
-                   care_ids=0x802B9440, care_n=40, level=0x802B9418),
-        "jp": dict(scores=(0x8036C448, 20, 0x1C20), colour_table=0x80376D08, eph=0x80260E70,
-                   meal_words=0x803C16B8, meal_n=53, meal_a=0x803C1860, meal_b=0x803C1C98,
-                   play_tab=0x803C2A98, play_words=0x803E39F4, play_n=63, care_rows=0x803C2178,
-                   care_words=0x803E3950, care_n=32, level=0x803E3900),
+        "kr": dict(
+            scores=(0x802D7738, 28, 0x2760),
+            colour_names=450,
+            colour_table=0x80270C10,
+            strtab=0x802EECE0,
+            meal_ids=0x802B9220,
+            meal_n=58,
+            meal_a=0x802B95E0,
+            meal_b=0x802B9A18,
+            play_tab=0x802B9E50,
+            play_ids=0x802B94E4,
+            play_n=63,
+            care_rows=0x802BA288,
+            care_ids=0x802B9440,
+            care_n=40,
+            level=0x802B9418,
+        ),
+        "jp": dict(
+            scores=(0x8036C448, 20, 0x1C20),
+            colour_table=0x80376D08,
+            eph=0x80260E70,
+            meal_words=0x803C16B8,
+            meal_n=53,
+            meal_a=0x803C1860,
+            meal_b=0x803C1C98,
+            play_tab=0x803C2A98,
+            play_words=0x803E39F4,
+            play_n=63,
+            care_rows=0x803C2178,
+            care_words=0x803E3950,
+            care_n=32,
+            level=0x803E3900,
+        ),
     }
 
     def __init__(self, dol, data, release, lang):
@@ -268,28 +313,41 @@ class DumpSource:
         c, d = self.cfg, self.dol
         if self.rel == "eu":
             st = self._eu_string
-            words = dict(meal=[st(d.u32(0x8027D1F8 + 8 * n)) for n in range(59)],
-                         play=[st(d.u32(0x8027D4B8 + 4 * n)) for n in range(64)],
-                         care=[st(d.u32(0x8027D418 + 4 * n)) for n in range(41)],
-                         level=[st(d.u32(0x8027D3C8 + 4 * n)) for n in range(10)])
-            va = dict(meal_a=0x8027D5B8, meal_b=0x8027D9F0, play_tab=0x8027DE28, care_rows=self.EU_CARE[LANGS[self.lang]])
+            words = dict(
+                meal=[st(d.u32(0x8027D1F8 + 8 * n)) for n in range(59)],
+                play=[st(d.u32(0x8027D4B8 + 4 * n)) for n in range(64)],
+                care=[st(d.u32(0x8027D418 + 4 * n)) for n in range(41)],
+                level=[st(d.u32(0x8027D3C8 + 4 * n)) for n in range(10)],
+            )
+            va = dict(
+                meal_a=0x8027D5B8, meal_b=0x8027D9F0, play_tab=0x8027DE28, care_rows=self.EU_CARE[LANGS[self.lang]]
+            )
         elif self.rel == "kr":
             st = lambda sid: d.text(d.u32(c["strtab"] + 4 * sid), "utf16") if sid else ""  # id 0 = empty slot
-            words = dict(meal=[st(d.u32(c["meal_ids"] + 8 * n)) for n in range(c["meal_n"])],
-                         play=[st(d.u32(c["play_ids"] + 4 * n)) for n in range(c["play_n"])],
-                         care=[st(d.u32(c["care_ids"] + 4 * n)) for n in range(c["care_n"])],
-                         level=[st(d.u32(c["level"] + 4 * n)) for n in range(10)])
+            words = dict(
+                meal=[st(d.u32(c["meal_ids"] + 8 * n)) for n in range(c["meal_n"])],
+                play=[st(d.u32(c["play_ids"] + 4 * n)) for n in range(c["play_n"])],
+                care=[st(d.u32(c["care_ids"] + 4 * n)) for n in range(c["care_n"])],
+                level=[st(d.u32(c["level"] + 4 * n)) for n in range(10)],
+            )
             va = {k: c[k] for k in ("meal_a", "meal_b", "play_tab", "care_rows")}
         else:
             sj = lambda a: d.text(a, "sjis")
-            words = dict(meal=[sj(d.u32(c["meal_words"] + 8 * n)) for n in range(c["meal_n"])],
-                         play=[sj(d.u32(c["play_words"] + 4 * n)) for n in range(c["play_n"])],
-                         care=[sj(d.u32(c["care_words"] + 4 * n)) for n in range(c["care_n"])],
-                         level=[sj(d.u32(c["level"] + 4 * n)) for n in range(10)])
+            words = dict(
+                meal=[sj(d.u32(c["meal_words"] + 8 * n)) for n in range(c["meal_n"])],
+                play=[sj(d.u32(c["play_words"] + 4 * n)) for n in range(c["play_n"])],
+                care=[sj(d.u32(c["care_words"] + 4 * n)) for n in range(c["care_n"])],
+                level=[sj(d.u32(c["level"] + 4 * n)) for n in range(10)],
+            )
             va = {k: c[k] for k in ("meal_a", "meal_b", "play_tab", "care_rows")}
         tri = lambda a: [[d.u8(a + i * 3 + k) for k in range(3)] for i in range(360)]
-        return dict(words, meal_a=tri(va["meal_a"]), meal_b=tri(va["meal_b"]), play_tab=tri(va["play_tab"]),
-                    care_rows=[[d.u8(va["care_rows"] + i * 6 + j) for j in range(6)] for i in range(360)])
+        return dict(
+            words,
+            meal_a=tri(va["meal_a"]),
+            meal_b=tri(va["meal_b"]),
+            play_tab=tri(va["play_tab"]),
+            care_rows=[[d.u8(va["care_rows"] + i * 6 + j) for j in range(6)] for i in range(360)],
+        )
 
     @functools.cached_property
     def _fortune_lines(self):
@@ -309,6 +367,7 @@ class DumpSource:
 
 
 # --------------------------------------------------------------------------------------------
+
 
 class Channel:
     """Fortune, colour, hints and compatibility. Uses the bundled data unless `dol` is given."""
@@ -355,8 +414,16 @@ class Channel:
                 score = {13: 6, 12: 4, 11: 2, 10: 0}.get(score, score)
             stars.append(self.stars(score))
             total += score
-            topics.append(dict(topic=TOPICS[t], index=idx, message_number=t * 360 + idx + 1, points=score,
-                               stars=stars[-1], text=self.src.message(t, idx)))
+            topics.append(
+                dict(
+                    topic=TOPICS[t],
+                    index=idx,
+                    message_number=t * 360 + idx + 1,
+                    points=score,
+                    stars=stars[-1],
+                    text=self.src.message(t, idx),
+                )
+            )
         total = max(0, min(100, total))
         if flags[5]:  # ~30% of dates: bonus for a strong day; a perfect 100 needs four 5-star topics
             if total > 79:
@@ -379,7 +446,9 @@ class Channel:
         """Lucky colour index (0-22) and, where known, its name."""
         sign = ((self.eph.fields(*birth)[0] - 1) // 30) % 12
         rows = self._colour_rows
-        row = self._colour_by_date[day] if 2007 <= day[0] <= 2036 else rows[(day[2] + (day[0] << day[1])) % len(rows)][1]
+        row = (
+            self._colour_by_date[day] if 2007 <= day[0] <= 2036 else rows[(day[2] + (day[0] << day[1])) % len(rows)][1]
+        )
         return row[sign], self.src.colour_name(row[sign])
 
     # ----- compatibility ---------------------------------------------------------------------
@@ -418,7 +487,9 @@ class Channel:
         """Three food words, three fun words and (place, intensity, chore) for a group of 1-6 people."""
         t = self._hint_tables
         moon = self.eph.fields(*day)[2]  # the day's Moon at midnight
-        sums = [sum(self.eph.fields(*b)[k] for b in births) for k in range(7)]  # Sun Venus Moon Saturn Mercury Jupiter Mars
+        sums = [
+            sum(self.eph.fields(*b)[k] for b in births) for k in range(7)
+        ]  # Sun Venus Moon Saturn Mercury Jupiter Mars
         idx = lambda pos: 359 if pos % 360 == 0 else pos % 360 - 1
         meal_tab = t["meal_a"] if (sums[6] + moon) % 360 < 180 else t["meal_b"]
         food = [w for w in (t["meal"][x] for x in meal_tab[idx(moon + sums[0])]) if w]  # a few slots are empty
@@ -438,6 +509,7 @@ class Channel:
 
 
 # --------------------------------------------------------------------------------------------
+
 
 def date(s):
     try:
@@ -479,18 +551,25 @@ def main(argv=None):
     ap.add_argument("--band", choices=list(BANDS), help="ephemeris band (default B for eu, I for kr/jp)")
     ap.add_argument("--lang", choices=LANGS, default="en", help="EU language for colour names and hints")
     when = argparse.ArgumentParser(add_help=False)
-    when.add_argument("--when", choices=("auto", "today", "tomorrow", "both"), default="auto",
-                      help="auto = the channel's rule: today before 17:00, tomorrow from 17:00 (default)")
+    when.add_argument(
+        "--when",
+        choices=("auto", "today", "tomorrow", "both"),
+        default="auto",
+        help="auto = the channel's rule: today before 17:00, tomorrow from 17:00 (default)",
+    )
     when.add_argument("--day", type=date, help="an explicit date instead of --when (YYYY-MM-DD)")
     when.add_argument("--json", action="store_true", help="machine-readable output")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, help_ in (("fortune", "five-topic fortune, total and lucky colour, for each person"),
-                        ("colour", "lucky colour for each person"),
-                        ("hints", "food / fun / care hints for the group"),
-                        ("compat", "compatibility rating for the group (2-6 people)")):
+    for name, help_ in (
+        ("fortune", "five-topic fortune, total and lucky colour, for each person"),
+        ("colour", "lucky colour for each person"),
+        ("hints", "food / fun / care hints for the group"),
+        ("compat", "compatibility rating for the group (2-6 people)"),
+    ):
         p = sub.add_parser(name, help=help_, parents=[when])
-        p.add_argument("people", nargs="+", type=person, metavar="[NAME=]YYYY-MM-DD",
-                       help="birth dates; a name is optional")
+        p.add_argument(
+            "people", nargs="+", type=person, metavar="[NAME=]YYYY-MM-DD", help="birth dates; a name is optional"
+        )
     p = sub.add_parser("decompress", help="LZ11-decompress the main program")
     p.add_argument("src")
     p.add_argument("dst")
@@ -515,16 +594,28 @@ def main(argv=None):
                         entry.update(ch.fortune(birth, day))
                     out.append(entry)
             elif a.cmd == "hints":
-                out.append(dict(day=stamp, when=label, people=[n for n, _ in a.people],
-                                **ch.hints([b for _, b in a.people], day)))
+                out.append(
+                    dict(
+                        day=stamp,
+                        when=label,
+                        people=[n for n, _ in a.people],
+                        **ch.hints([b for _, b in a.people], day),
+                    )
+                )
             else:
                 births = [b for _, b in a.people]
                 if not 2 <= len(births) <= 6:
                     ap.error("compat needs 2 to 6 people")
                 rating = ch.compat(births, day)
-                out.append(dict(day=stamp, when=label, people=[n for n, _ in a.people],
-                                rating=("normal", "good", "very good")[rating],
-                                next_very_good_day=None if rating == 2 else _fmt(ch.next_great_day(births, day))))
+                out.append(
+                    dict(
+                        day=stamp,
+                        when=label,
+                        people=[n for n, _ in a.people],
+                        rating=("normal", "good", "very good")[rating],
+                        next_very_good_day=None if rating == 2 else _fmt(ch.next_great_day(births, day)),
+                    )
+                )
     except (ValueError, OSError) as e:
         raise SystemExit(f"error: {e}")
     if a.json:
@@ -536,15 +627,23 @@ def main(argv=None):
             colour = e["colour"][1] or f"colour {e['colour'][0]}"
             print(f"== {e['person']}  ({e['sign']}, {head})  total {e['total']}/100  lucky colour: {colour}")
             for t in e["topics"]:
-                text = t["text"][:96] if t["text"] else f"message #{t['message_number']} (data/text is missing, or pass --data / --dol)"
+                text = (
+                    t["text"][:96]
+                    if t["text"]
+                    else f"message #{t['message_number']} (data/text is missing, or pass --data / --dol)"
+                )
                 print(f"   {t['topic']:15s} {t['points']:2d} pts {'*' * t['stars']:5s} {text}")
         elif a.cmd == "colour":
             print(f"{e['person']} ({head}): {e['colour'][1] or e['colour'][0]}")
         elif a.cmd == "hints":
-            print(f"== {', '.join(e['people'])} ({head})\n   food: {' / '.join(e['food'])}\n   fun:  {' / '.join(e['fun'])}\n   care: {' - '.join(e['care'])}")
+            print(
+                f"== {', '.join(e['people'])} ({head})\n   food: {' / '.join(e['food'])}\n   fun:  {' / '.join(e['fun'])}\n   care: {' - '.join(e['care'])}"
+            )
         else:
-            print(f"== {', '.join(e['people'])} ({head}): {e['rating']} day" +
-                  (f", next very good day {e['next_very_good_day']}" if e["next_very_good_day"] else ""))
+            print(
+                f"== {', '.join(e['people'])} ({head}): {e['rating']} day"
+                + (f", next very good day {e['next_very_good_day']}" if e["next_very_good_day"] else "")
+            )
     return 0
 
 
