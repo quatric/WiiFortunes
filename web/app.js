@@ -199,7 +199,7 @@ function skyCard(ch, people, day) {
       <text x="${x}" y="${y + 8}" text-anchor="middle" font-size="24" fill="${colour}"><title>${name}</title>${sym}</text>`;
   }
   people.forEach((p, i) => {
-    const sun = ch.ephemeris.fields(...p.birth)[0], [x, y] = pt(sun, R2 - 8), label = (p.name.trim() || `P${i + 1}`)[0].toUpperCase();
+    const sun = ch.ephemeris.fields(...p.birth)[0], [x, y] = pt(sun, R2 - 8), label = [...(p.name.trim() || `P${i + 1}`)][0].toUpperCase();
     svg += `<circle cx="${x}" cy="${y}" r="9" fill="#f4c95d" stroke="#14122b" stroke-width="2"><title>${esc(p.name.trim() || `Person ${i + 1}`)}: natal Sun</title></circle>
       <text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#14122b">${esc(label)}</text>`;
   });
