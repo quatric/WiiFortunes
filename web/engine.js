@@ -13,7 +13,7 @@ export class Ephemeris {
   constructor(buffer) {
     this.view = new DataView(buffer);
     this.index = new Map();
-    for (let i = 0; i < buffer.byteLength; i += 16) {
+    for (let i = 0; i + 16 <= buffer.byteLength; i += 16) {
       this.index.set(key(this.view.getUint16(i), this.view.getUint8(i + 2), this.view.getUint8(i + 3)), i);
     }
   }

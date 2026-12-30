@@ -34,10 +34,10 @@ const clean = (s) => {
   s = s && typeof s === "object" ? s : {};
   const people = (Array.isArray(s.people) ? s.people : []).slice(0, 6)
     .map((p) => ({ name: String(p?.name ?? "").slice(0, 24), birth: String(p?.birth ?? "").slice(0, 10) }));
-  return { ...defaults, mode: ["auto", "today", "tomorrow", "date"].includes(s.mode) ? s.mode : "auto", date: String(s.date ?? ""),
+  return { ...defaults, mode: ["auto", "today", "tomorrow", "date"].includes(s.mode) ? s.mode : "auto", date: String(s.date ?? "").slice(0, 10),
     edition: typeof s.edition === "string" && Object.hasOwn(EDITION_NAME, s.edition) ? s.edition : "auto",
     band: typeof s.band === "string" && Object.hasOwn(BAND_NAME, s.band) ? s.band : "auto",
-    people: people.length ? people : defaults.people };
+    people: people.length ? people : defaults.people.map((p) => ({ ...p })) };
 };
 const restored = store.get("tt-state", null); // a list saved on an earlier visit
 const state = clean(restored);
@@ -48,7 +48,7 @@ function parseDate(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
   if (!m) return null;
   const d = [+m[1], +m[2], +m[3]], t = new Date(Date.UTC(d[0], d[1] - 1, d[2]));
-  if (t.getUTCMonth() !== d[1] - 1 || d[0] < 1881 || d[0] > 2036) return null;
+  if (t.getUTCFullYear() !== d[0] || t.getUTCMonth() !== d[1] - 1 || t.getUTCDate() !== d[2] || d[0] < 1881 || d[0] > 2036) return null;
   return d;
 }
 const fmtDay = (d) => new Date(d[0], d[1] - 1, d[2]).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
@@ -149,14 +149,14 @@ const starsHtml = (n) => `<span class="stars" role="img" aria-label="${n} of 5 s
 function personCard(ch, p, i, day) {
   const f = ch.fortune(p.birth, day), col = ch.colour(p.birth, day), sun = ch.ephemeris.fields(...p.birth)[0];
   const name = p.name.trim() || `Person ${i + 1}`;
-  const colourName = col.name || COLOUR_EN[col.index]; // the Japanese build has no names of its own
+  const colourName = col.name || COLOUR_EN[col.index] || "Unknown"; // the Japanese build has no names of its own
   return `<article class="panel card">
     <div class="card-head">
       ${ring(f.total)}
       <div class="who">
         <h2 class="name">${esc(name)}</h2>
         <p class="sub"><span class="glyph" aria-hidden="true">${GLYPH[f.sign]}</span> ${ZODIAC[f.sign]}, Sun at ${degIn(sun)}° &middot; born ${esc(fmtDay(p.birth))}</p>
-        <span class="chip-colour"><span class="swatch" style="background:${SWATCH[col.index]}"></span>Lucky colour: ${esc(colourName)}</span>
+        <span class="chip-colour"><span class="swatch" style="background:${SWATCH[col.index] ?? "#8a8f98"}"></span>Lucky colour: ${esc(colourName)}</span>
       </div>
     </div>
     <ul class="topics">${f.topics.map((t) => `
@@ -237,7 +237,7 @@ async function refresh() {
   }
   if (!out.querySelector(".card")) out.innerHTML = `<div class="skeleton"></div><div class="skeleton"></div>`;
   let ch;
-  try { ch = await getChannel(); } catch (e) { status.textContent = `Could not load the data (${e.message}). Serve this folder over http.`; status.classList.add("error"); return; }
+  try { ch = await getChannel(); } catch (e) { status.textContent = `Could not load the data (${e.message}). Serve this folder over http.`; status.classList.add("error"); out.innerHTML = ""; return; }
   if (mine !== token) return;
   const day = today.day;
   shownKey = JSON.stringify(today); scheduleBoundary();
@@ -294,7 +294,7 @@ const music = (() => {
   }
   async function start() {
     const mine = ++playToken;
-    on = true; show(); store.set("tt-music", true);
+    on = true; btn.title = "Background music"; show(); store.set("tt-music", true);
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (!gain) { gain = ctx.createGain(); gain.connect(ctx.destination); }
