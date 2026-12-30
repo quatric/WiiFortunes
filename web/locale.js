@@ -19,7 +19,7 @@ export function detectBand(tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   for (const [re, band] of TZ_BAND) if (re.test(tz)) return band;
   return DEFAULT_BAND;
 }
-export function detectEdition(langs = navigator.languages || [navigator.language || "en"], tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "") {
+export function detectEdition(langs = (navigator.languages?.length ? navigator.languages : [navigator.language || "en"]), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "") {
   for (const l of langs) {
     const base = String(l).toLowerCase().split("-")[0];
     if (base === "ko") return "kr";

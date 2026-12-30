@@ -58,29 +58,42 @@ def lz11(src):
     if len(src) < 4 or src[0] != 0x11:
         raise ValueError("not LZ11 data")
     size, p, out = int.from_bytes(src[1:4], "little"), 4, bytearray()
+    n = len(src)
     while len(out) < size:
+        if p >= n:
+            raise ValueError("corrupt LZ11 data: truncated flags")
         flags = src[p]
         p += 1
         for bit in range(8):
             if len(out) >= size:
                 break
             if flags & (0x80 >> bit):
+                if p + 1 >= n:
+                    raise ValueError("corrupt LZ11 data: truncated backreference")
                 b0 = src[p]
                 kind = b0 >> 4
                 if kind == 0:
+                    if p + 2 >= n:
+                        raise ValueError("corrupt LZ11 data: truncated extended backref")
                     cnt, disp, p = (
                         (((b0 & 15) << 4) | (src[p + 1] >> 4)) + 0x11,
                         ((src[p + 1] & 15) << 8) | src[p + 2],
                         p + 3,
                     )
                 elif kind == 1:
+                    if p + 3 >= n:
+                        raise ValueError("corrupt LZ11 data: truncated long backref")
                     cnt = (((b0 & 15) << 12) | (src[p + 1] << 4) | (src[p + 2] >> 4)) + 0x111
                     disp, p = ((src[p + 2] & 15) << 8) | src[p + 3], p + 4
                 else:
                     cnt, disp, p = kind + 1, ((b0 & 15) << 8) | src[p + 1], p + 2
+                if disp >= len(out):
+                    raise ValueError("corrupt LZ11 data: invalid backref distance")
                 for _ in range(cnt):
                     out.append(out[-(disp + 1)])
             else:
+                if p >= n:
+                    raise ValueError("corrupt LZ11 data: truncated literal")
                 out.append(src[p])
                 p += 1
     return bytes(out[:size])
@@ -92,6 +105,8 @@ class Dol:
     def __init__(self, path):
         with open(path, "rb") as f:
             self.data = f.read()
+        if len(self.data) < 256:
+            raise ValueError("DOL file is too short")
         h = struct.unpack(">64I", self.data[:256])
         self.sections = [(h[i], h[18 + i], h[36 + i]) for i in range(18) if h[36 + i]]
 
@@ -102,14 +117,21 @@ class Dol:
         return None
 
     def u8(self, va):
-        return self.data[self.off(va)]
+        o = self.off(va)
+        if o is None or o >= len(self.data):
+            raise ValueError(f"unmapped VA 0x{va:08x}")
+        return self.data[o]
 
     def u32(self, va):
         o = self.off(va)
+        if o is None or o + 4 > len(self.data):
+            raise ValueError(f"unmapped VA 0x{va:08x}")
         return struct.unpack(">I", self.data[o : o + 4])[0]
 
     def raw(self, va, n):
         o = self.off(va)
+        if o is None or o + n > len(self.data):
+            raise ValueError(f"unmapped VA 0x{va:08x}")
         return self.data[o : o + n]
 
     def text(self, va, enc):
@@ -119,7 +141,7 @@ class Dol:
             return ""
         e = o
         if enc == "utf16":
-            while self.data[e : e + 2] != b"\0\0":
+            while e + 1 < len(self.data) and self.data[e : e + 2] != b"\0\0":
                 e += 2
             s = self.data[o:e].decode("utf-16-be", "replace")
         else:

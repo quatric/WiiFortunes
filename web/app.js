@@ -94,7 +94,16 @@ function drawControls() {
 
 $("#people").addEventListener("input", (e) => {
   const li = e.target.closest(".person"); if (!li) return;
-  state.people[+li.dataset.i][e.target.dataset.f] = e.target.value; save(); scheduleRefresh();
+  const f = e.target.dataset.f;
+  const idx = +li.dataset.i;
+  const person = state.people[idx];
+  if (!person || (f !== "name" && f !== "birth")) return;
+  person[f] = e.target.value;
+  if (f === "name") {
+    const rm = li.querySelector("[data-remove]");
+    if (rm) rm.setAttribute("aria-label", `Remove ${e.target.value || `person ${idx + 1}`}`);
+  }
+  save(); scheduleRefresh();
 });
 $("#people").addEventListener("click", (e) => {
   if (!e.target.matches("[data-remove]")) return;
@@ -192,7 +201,7 @@ function skyCard(ch, people, day) {
   const placed = [];
   for (const [key, sym, name, colour] of [...PLANETS].sort((a, b) => sky[a[0]] - sky[b[0]])) {
     let r = 118, tries = 0;
-    while (placed.some((q) => Math.abs(q.lon - sky[key]) < 9 && Math.abs(q.r - r) < 16) && tries++ < 6) r -= 17;
+    while (placed.some((q) => { const d = Math.abs(q.lon - sky[key]); return Math.min(d, 360 - d) < 9 && Math.abs(q.r - r) < 16; }) && tries++ < 6) r -= 17;
     placed.push({ lon: sky[key], r });
     const [x, y] = pt(sky[key], r), [tx, ty] = pt(sky[key], R2);
     svg += `<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="${colour}" stroke-opacity=".35"/>
@@ -233,7 +242,11 @@ async function refresh() {
   const day = today.day;
   shownKey = JSON.stringify(today); scheduleBoundary();
   const names = people.map((p) => p.name.trim()).filter(Boolean);
-  const back = welcome && names.length ? `Welcome back, ${new Intl.ListFormat(navigator.languages?.[0], { style: "long", type: "conjunction" }).format(names)}. ` : ""; welcome = false;
+  const formatNames = (list) => {
+    try { return new Intl.ListFormat(navigator.languages?.[0], { style: "long", type: "conjunction" }).format(list); }
+    catch { return list.join(", "); }
+  };
+  const back = welcome && names.length ? `Welcome back, ${formatNames(names)}. ` : ""; welcome = false;
   status.textContent = `${warn}${back}${today.mode === "date" ? "" : today.mode === "tomorrow" ? "Tomorrow: " : "Today: "}${fmtDay(day)}`;
   out.innerHTML = people.map((p) => personCard(ch, p, p.i, day)).join("") +
     `<div class="grid2">${groupCard(ch, people, day)}${skyCard(ch, people, day)}</div>`;
@@ -255,7 +268,7 @@ function scheduleBoundary() {
   clearTimeout(boundary);
   const now = new Date(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
   if (state.mode === "auto") { const five = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 1); if (five > now && five < next) next.setTime(five.getTime()); }
-  boundary = setTimeout(() => { refresh(); }, Math.min(next - now, 2 ** 31 - 1));
+  boundary = setTimeout(() => { refresh(); }, Math.max(1000, Math.min(next - now, 2 ** 31 - 1)));
 }
 let shownKey = "";
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { const r = resolveDay(); if (r && JSON.stringify(r) !== shownKey) refresh(); scheduleBoundary(); } });

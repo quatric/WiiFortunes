@@ -19,7 +19,8 @@ excludes=()
 if [[ -f .formatignore ]]; then
     while IFS= read -r path; do
         path="${path%%#*}"
-        path="$(echo "$path" | xargs)"
+        path="${path#"${path%%[![:space:]]*}"}"
+        path="${path%"${path##*[![:space:]]}"}"
         [[ -n "$path" ]] && excludes+=(":(exclude)$path")
     done < .formatignore
 fi

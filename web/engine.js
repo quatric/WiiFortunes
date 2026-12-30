@@ -97,7 +97,7 @@ export class Channel {
     const sign = ((Math.floor((sun - 1) / 30) % 12) + 12) % 12;
     const { rows, byDate } = this.colours;
     const row = day[0] >= 2007 && day[0] <= 2036 ? byDate.get(key(...day))
-      : rows[(day[2] + day[0] * 2 ** day[1]) % 16071];
+      : rows[(day[2] + day[0] * 2 ** day[1]) % rows.length];
     const i = row[sign];
     return { index: i, name: this.hintData.words.colours ? this.hintData.words.colours[i] : null };
   }

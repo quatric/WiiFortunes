@@ -19,11 +19,7 @@
   </script>
   <meta name="theme-color" content="#8696f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e111a" media="(prefers-color-scheme: dark)">
-  <script>
-    // Picks the theme before first paint, so a saved choice never flashes the other one.
-    (() => { let t; try { t = JSON.parse(localStorage.getItem("tt-theme")); } catch {}
-      document.documentElement.dataset.theme = t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; })();
-  </script>
+  <script src="theme.js"></script>
   <link rel="preload" as="image" href="assets/logo.svg">
   <link rel="icon" href="assets/icon.png" type="image/png" sizes="96x96">
   <link rel="stylesheet" href="style.css">
